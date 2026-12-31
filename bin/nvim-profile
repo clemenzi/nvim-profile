@@ -1,65 +1,49 @@
 #!/bin/bash
 
+unset NVIM_APPNAME
 case "${1-}" in
-    --)
-        shift
-        ;;
-    -?*)
-        selector=${1#-}
-        selector=${selector#-}
+    --) shift; exec nvim "$@" ;;
+    -?*) ;;
+    *) exec nvim "$@" ;;
+esac
 
-        pattern='*'
-        for ((i = 0; i < ${#selector}; i++)); do
-            pattern+="\\${selector:i:1}*"
+selector=${1#-}
+selector=${selector#-}
+pattern='*'
+for ((i = 0; i < ${#selector}; i++)); do
+    pattern+="\\${selector:i:1}*"
+done
+
+matches=()
+subsequences=()
+for dir in "${XDG_CONFIG_HOME:-$HOME/.config}"/nvim.?*; do
+    [[ -d "$dir" ]] || continue
+    profile=${dir##*/nvim.}
+    case "$profile" in
+        "$selector") matches=("$profile"); break ;;
+        "$selector"*) matches+=("$profile") ;;
+        $pattern) subsequences+=("$profile") ;;
+    esac
+done
+
+[[ ${#matches[@]} -gt 0 ]] || matches=("${subsequences[@]}")
+case ${#matches[@]} in
+    0) exec nvim "$@" ;;
+    1) profile=${matches[0]} ;;
+    *)
+        if [[ ! -t 0 || ! -t 2 ]]; then
+            printf 'nvim-profile: Ambiguous selector %s:\n' "$1" >&2
+            printf '  %s\n' "${matches[@]}" >&2
+            exit 2
+        fi
+        PS3='Profile: '
+        unset profile
+        select profile in "${matches[@]}"; do
+            [[ -n "$profile" ]] && break
         done
-
-        prefixes=()
-        subsequences=()
-        for dir in "${XDG_CONFIG_HOME:-$HOME/.config}"/nvim.*; do
-            [[ -d "$dir" ]] || continue
-            profile=${dir##*/nvim.}
-            [[ -n "$profile" ]] || continue
-
-            if [[ "$profile" == "$selector" ]]; then
-                shift
-                NVIM_APPNAME="nvim.$profile" exec nvim "$@"
-            elif [[ "$profile" == "$selector"* ]]; then
-                prefixes+=("$profile")
-            elif [[ "$profile" == $pattern ]]; then
-                subsequences+=("$profile")
-            fi
-        done
-
-        matches=("${prefixes[@]}")
-        if [[ ${#matches[@]} -eq 0 ]]; then
-            matches=("${subsequences[@]}")
-        fi
-
-        if [[ ${#matches[@]} -gt 1 ]]; then
-            if [[ ! -t 0 || ! -t 2 ]]; then
-                printf 'nvim-profile: Ambiguous selector %s:\n' "$1" >&2
-                printf '  %s\n' "${matches[@]}" >&2
-                exit 2
-            fi
-
-            PS3='Profile: '
-            unset profile
-            select profile in "${matches[@]}"; do
-                [[ -n "$profile" ]] && break
-            done
-            [[ -n "$profile" ]] || exit 2
-        elif [[ ${#matches[@]} -eq 1 ]]; then
-            profile=${matches[0]}
-        else
-            unset profile
-        fi
-
-        if [[ -n "$profile" ]]; then
-            shift
-            NVIM_APPNAME="nvim.$profile" exec nvim "$@"
-        fi
+        [[ -n "$profile" ]] || exit 2
         ;;
 esac
 
-unset NVIM_APPNAME
-exec nvim "$@"
+shift
+NVIM_APPNAME="nvim.$profile" exec nvim "$@"
