@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+
+fail() {
+    printf 'nvim-profile-install: %s\n' "$*" >&2
+    exit 1
+}
+
+source_dir=''
+case "$0" in
+    nvim-profile-install|*/nvim-profile-install) source_dir="$(dirname "$0")/.." ;;
+esac
+
+if [ -z "$source_dir" ] || [ ! -f "$source_dir/bin/nvim-profile" ]; then
+    source_dir=$(mktemp -d)
+    trap 'rm -rf "$source_dir"' EXIT
+    mkdir -p "$source_dir/bin" "$source_dir/completions"
+    url=https://raw.githubusercontent.com/clemenzi/nvim-profile/main
+    for file in bin/nvim-profile completions/nvim-profile.bash completions/_nvim-profile completions/nvim-profile.fish; do
+        curl -fsSL "$url/$file" -o "$source_dir/$file" || fail "Could not download $file."
+    done
+fi
+
+/bin/bash -n "$source_dir/bin/nvim-profile"
+
+install_as_root() {
+    if [ "$(id -u)" -eq 0 ]; then
+        install "$@"
+    else
+        sudo install "$@"
+    fi
+}
+
+install_file() {
+    mode=$1
+    source=$2
+    destination=$3
+    [ ! -d "$destination" ] || fail "$destination is a directory."
+    directory=$(dirname "$destination")
+    [ -d "$directory" ] || install_as_root -d -m 755 "$directory"
+    install_as_root -m "$mode" "$source_dir/$source" "$destination"
+}
+
+install_file 755 bin/nvim-profile /usr/local/bin/nvim-profile
+install_file 644 completions/nvim-profile.bash /usr/local/share/bash-completion/completions/nvim-profile
+install_file 644 completions/_nvim-profile /usr/local/share/zsh/site-functions/_nvim-profile
+install_file 644 completions/nvim-profile.fish /usr/local/share/fish/vendor_completions.d/nvim-profile.fish
+printf 'Installed /usr/local/bin/nvim-profile and shell completions\n'

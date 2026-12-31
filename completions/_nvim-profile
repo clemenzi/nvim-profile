@@ -1,0 +1,19 @@
+#compdef nvim-profile
+
+(( CURRENT == 2 )) || return
+
+local prefix=-- dir
+local -a candidates
+case "$PREFIX" in
+    --*) ;;
+    -*) prefix=- ;;
+    '') ;;
+    *) _files; return ;;
+esac
+
+for dir in "${XDG_CONFIG_HOME:-$HOME/.config}"/nvim.*(N); do
+    [[ -d "$dir" && "${dir##*/}" != nvim. ]] || continue
+    candidates+=("$prefix${dir##*/nvim.}")
+done
+
+compadd -a candidates || _files
